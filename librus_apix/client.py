@@ -307,12 +307,8 @@ class Client:
             MaintananceError: If the API returns a maintenance status code or message.
             AuthorizationError: If there is an error during the authorization process.
         """
-        self._request(
-            "GET",
-            self.API_URL,
-            maintenance=True,
-            allow_unauthenticated=True,
-        )
+        # No separate api.librus.pl probe: a browser never requests the API root, and a
+        # 503 from any login step below is already classified as maintenance.
         self._request(
             "GET",
             "https://synergia.librus.pl/loguj/portalRodzina?v=1774820765",

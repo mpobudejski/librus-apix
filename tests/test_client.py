@@ -190,7 +190,6 @@ def test_refresh_oauth_uses_central_request_timeout():
 def test_login_applies_timeout_to_each_http_operation():
     session = QueueSession(
         response(),
-        response(),
         response(content=b'{"status": "ok"}'),
         response(),
     )
@@ -199,13 +198,12 @@ def test_login_applies_timeout_to_each_http_operation():
     client = Client(Token(), session=session, read_timeout=7)
 
     assert repr(client.get_token("username", "password")) == "first:second"
-    assert len(session.calls) == 4
+    assert len(session.calls) == 3
     assert all(call[2]["timeout"] == (10, 7) for call in session.calls)
 
 
-def test_login_accepts_unauthenticated_maintenance_probe_challenge():
+def test_login_does_not_request_the_api_root():
     session = QueueSession(
-        response(401),
         response(),
         response(content=b'{"status": "ok"}'),
         response(),
@@ -215,23 +213,26 @@ def test_login_accepts_unauthenticated_maintenance_probe_challenge():
     client = Client(Token(), session=session)
 
     assert repr(client.get_token("username", "password")) == "first:second"
-    assert len(session.calls) == 4
+    assert [call[1] for call in session.calls] == [
+        "https://synergia.librus.pl/loguj/portalRodzina?v=1774820765",
+        "https://api.librus.pl/OAuth/Authorization?client_id=46",
+        "https://api.librus.pl/OAuth/Authorization/2FA?client_id=46",
+    ]
 
 
 def test_login_rejects_unauthorized_credential_submission():
-    session = QueueSession(response(401), response(), response(401))
+    session = QueueSession(response(), response(401))
     client = Client(Token(), session=session)
 
     with pytest.raises(AccessDeniedError) as caught:
         client.get_token("username", "password")
 
     assert caught.value.status_code == 401
-    assert len(session.calls) == 3
+    assert len(session.calls) == 2
 
 
 def test_login_reports_additional_authentication_without_private_response_data():
     session = QueueSession(
-        response(401),
         response(),
         response(
             content=(
@@ -253,7 +254,6 @@ def test_login_reports_additional_authentication_without_private_response_data()
 
 def test_login_keeps_invalid_credentials_distinct_from_additional_authentication():
     session = QueueSession(
-        response(401),
         response(),
         response(
             content=b'{"status":"error","errors":[{"message":"Bad password"}]}'
@@ -269,10 +269,9 @@ def test_login_keeps_invalid_credentials_distinct_from_additional_authentication
     assert str(caught.value) == "Authorization failed"
 
 
-@pytest.mark.parametrize("failing_request", range(4))
+@pytest.mark.parametrize("failing_request", range(3))
 def test_503_on_every_login_request_is_maintenance(failing_request):
     responses = [
-        response(401),
         response(),
         response(content=b'{"status":"ok"}'),
         response(),
